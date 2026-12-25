@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.6 (cleanup, both devices kept)
+- Removed dead code with no callers on either device (`QueryRaw`, `Send`, `GetGyroMode`, `UseRgbProfile`, `IsGoS`, `HIDP_OK` and unused LampArray HID imports).
+- Consolidated the duplicated SetupDi HID enumeration in `ControllerState` onto the shared `HidEnum` (Go S state path now resolves through `HidEnum.Devices()`); behaviour on Go S and Go 2 is unchanged.
+- Fixed the Go 2 `SetFeature` value cache to use the same keys the getters read (`rgb`/`touchpad`/`imu`/…), so cached fallbacks actually hit.
+- Controller window: the polling-rate row is now hidden on the Legion Go 2 (no firmware command there) instead of showing a disabled control; it is unchanged on the Go S.
+- No functionality dropped: Legion Go S and Legion Go 2 support are both retained. Verified with `-probe-write` on 83N0/8ASP2.
+
 ## 0.8.5 (Legion Go 2 port)
 - Added support for the **Legion Go 2** (83N0 / 8ASP2, Ryzen Z2 Extreme, `17EF:61EB`..`61EE`), detected automatically; the Go S path is unchanged.
 - Shared HID enumeration (`Hardware/HidEnum.cs`) so the vendor command, state-stream and LampArray readers open the correct interface (mi_02 / mi_03 / mi_06).

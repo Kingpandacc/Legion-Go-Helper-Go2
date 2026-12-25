@@ -17,7 +17,7 @@ public sealed class LampArray : IDisposable
 {
     public static int Count => LegionDevice.LampCount;
     const ushort PAGE = LegionDevice.LampArrayUsagePage;
-    const int FEATURE = 2, HIDP_OK = 0x00110000;
+    const int FEATURE = 2;
 
     readonly SafeFileHandle _h;
     readonly IntPtr _pp;
@@ -96,8 +96,6 @@ public sealed class LampArray : IDisposable
 
     static class Native
     {
-        [DllImport("hid.dll")] public static extern void HidD_GetHidGuid(out Guid g);
-        [DllImport("hid.dll")] public static extern bool HidD_GetAttributes(SafeFileHandle h, ref Attr a);
         [DllImport("hid.dll")] public static extern bool HidD_GetPreparsedData(SafeFileHandle h, out IntPtr p);
         [DllImport("hid.dll")] public static extern bool HidD_FreePreparsedData(IntPtr p);
         [DllImport("hid.dll")] public static extern bool HidD_SetFeature(SafeFileHandle h, byte[] buf, int len);
@@ -105,7 +103,6 @@ public sealed class LampArray : IDisposable
         [DllImport("hid.dll")] public static extern int HidP_GetValueCaps(int type, byte[] caps, ref ushort len, IntPtr p);
         [DllImport("hid.dll")] public static extern int HidP_SetUsageValue(int type, ushort page, ushort link, ushort usage, uint v, IntPtr p, byte[] r, int len);
         [DllImport("hid.dll")] public static extern int HidP_InitializeReportForID(int type, byte id, IntPtr p, byte[] r, int len);
-        [StructLayout(LayoutKind.Sequential)] public struct Attr { public int Size; public ushort Vid, Pid, Ver; }
 
         /// <summary>Feature report id that carries a usage (HIDP_VALUE_CAPS: ReportID @2, IsRange @12, Usage/UsageMin @56).</summary>
         public static byte ReportIdFor(IntPtr pp, ushort[] caps, ushort usage)

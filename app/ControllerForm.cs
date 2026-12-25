@@ -147,15 +147,12 @@ public class ControllerForm : Form
             Task.Delay(200).ContinueWith(_ => Pad360.StopRumble());
         };
         y += rowH + S(8);
-        L("Polling rate", x1, y + S(4), colW / 2);
+        // The Go 2 firmware has no polling-rate command in the Legion Space protocol, so the row is hidden there.
+        var pollLabel = L("Polling rate", x1, y + S(4), colW / 2);
         Combo(_poll, ["125 Hz", "250 Hz", "500 Hz", "1000 Hz"], x1 + colW / 2, y, colW / 2);
-        // The Go 2 firmware has no polling-rate command in the Legion Space protocol.
-        if (LegionDevice.IsGo2) { _poll.Enabled = false; _poll.SelectedIndex = -1; }
-        _poll.SelectionChangeCommitted += (_, _) =>
-        {
-            if (!LegionDevice.IsGo2) Do(p => p.SetFeature(Feature.PollRate, (byte)_poll.SelectedIndex), "Polling rate");
-        };
-        y += rowH + S(10);
+        _poll.SelectionChangeCommitted += (_, _) => Do(p => p.SetFeature(Feature.PollRate, (byte)_poll.SelectedIndex), "Polling rate");
+        if (LegionDevice.IsGo2) { pollLabel.Visible = false; _poll.Visible = false; }
+        else y += rowH + S(10);
         Check(_touchpad, "Touchpad enabled", x1, y, colW); y += S(36);
         _touchpad.Click += (_, _) => Do(p => p.SetFeature(Feature.TouchpadEnable, (byte)(_touchpad.Checked ? 1 : 0)), "Touchpad");
         Check(_gyro, "Gyro (IMU) enabled", x1, y, colW); y += S(36);

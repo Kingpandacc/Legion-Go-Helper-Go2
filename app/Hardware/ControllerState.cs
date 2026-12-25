@@ -1,6 +1,3 @@
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
-
 namespace LegionHelper.Hardware;
 
 /// <summary>
@@ -44,6 +41,14 @@ public sealed class ControllerState : IDisposable
         new Thread(Loop) { IsBackground = true, Name = "ControllerState" }.Start();
     }
 
+    // Go S mi_06 state interface; the Go 2 reuses the mi_02 vendor interface.
+    string? FindStatePath() => _go2
+        ? LegionDevice.FindVendorPath()
+        : HidEnum.Devices().FirstOrDefault(d =>
+            d.Is(LegionDevice.GoSVid, LegionDevice.GoSPids) &&
+            d.UsagePage == LegionDevice.VendorUsagePage &&
+            d.InputReportLength == LegionDevice.StateReportLength)?.Path;
+
     void Loop()
     {
         byte prevLegion = 0;
@@ -51,7 +56,7 @@ public sealed class ControllerState : IDisposable
         {
             try
             {
-                var path = _go2 ? LegionDevice.FindVendorPath() : Native.Find(0x1A86, 0xFFA0, 33);
+                var path = FindStatePath();
                 if (path is null) { Connected = false; Thread.Sleep(2000); continue; }
                 var h = HidEnum.CreateFileW(path, 0xC0000000 /*GENERIC_READ|WRITE*/, 3, IntPtr.Zero, 3, 0x40000000 /*OVERLAPPED*/, IntPtr.Zero);
                 if (h.IsInvalid) { Connected = false; Thread.Sleep(2000); continue; }
@@ -109,53 +114,5 @@ public sealed class ControllerState : IDisposable
     {
         _run = false;
         try { _stream?.Dispose(); } catch { }
-    }
-
-    static class Native
-    {
-        [DllImport("hid.dll")] static extern void HidD_GetHidGuid(out Guid g);
-        [DllImport("hid.dll")] static extern bool HidD_GetAttributes(SafeFileHandle h, ref Attr a);
-        [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(SafeFileHandle h, out IntPtr p);
-        [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr p);
-        [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr p, ushort[] caps);
-        [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern IntPtr SetupDiGetClassDevsW(ref Guid g, IntPtr e, IntPtr w, int f);
-        [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInterfaces(IntPtr s, IntPtr d, ref Guid g, int i, ref IfData data);
-        [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInterfaceDetailW(IntPtr s, ref IfData d, IntPtr detail, int size, out int req, IntPtr di);
-        [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        public static extern SafeFileHandle CreateFileW(string n, uint a, uint s, IntPtr sa, uint c, uint f, IntPtr t);
-        [StructLayout(LayoutKind.Sequential)] struct Attr { public int Size; public ushort Vid, Pid, Ver; }
-        [StructLayout(LayoutKind.Sequential)] struct IfData { public int cbSize; public Guid g; public int flags; public IntPtr res; }
-
-        /// <summary>HID interface of the vendor with the given usage page and input report length (Go S).</summary>
-        public static string? Find(ushort vid, ushort page, int inLen)
-        {
-            HidD_GetHidGuid(out var g);
-            IntPtr set = SetupDiGetClassDevsW(ref g, IntPtr.Zero, IntPtr.Zero, 0x12);
-            try
-            {
-                for (int i = 0; ; i++)
-                {
-                    var d = new IfData { cbSize = Marshal.SizeOf<IfData>() };
-                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref g, i, ref d)) return null;
-                    SetupDiGetDeviceInterfaceDetailW(set, ref d, IntPtr.Zero, 0, out int req, IntPtr.Zero);
-                    IntPtr buf = Marshal.AllocHGlobal(req);
-                    try
-                    {
-                        Marshal.WriteInt32(buf, 8);
-                        if (!SetupDiGetDeviceInterfaceDetailW(set, ref d, buf, req, out _, IntPtr.Zero)) continue;
-                        string path = Marshal.PtrToStringUni(buf + 4)!;
-                        using var h = CreateFileW(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-                        if (h.IsInvalid) continue;
-                        var a = new Attr { Size = Marshal.SizeOf<Attr>() };
-                        if (!HidD_GetAttributes(h, ref a) || a.Vid != vid || !HidD_GetPreparsedData(h, out var p)) continue;
-                        var caps = new ushort[64]; HidP_GetCaps(p, caps); HidD_FreePreparsedData(p);
-                        if (caps[1] == page && caps[2] == inLen) return path;
-                    }
-                    finally { Marshal.FreeHGlobal(buf); }
-                }
-            }
-            finally { SetupDiDestroyDeviceInfoList(set); }
-        }
     }
 }

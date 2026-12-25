@@ -1,6 +1,3 @@
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
-
 namespace LegionHelper.Hardware;
 
 /// <summary>
@@ -27,6 +24,7 @@ public sealed class LegionController : IDisposable
     readonly int _reportLen;
     readonly bool _go2;
     byte[]? _status;                                  // last 04 00 B0 01 00 status frame (Go 2)
+    long _statusAt;                                   // when _status was cached (TickCount64)
     readonly Dictionary<byte, KeyMapping> _mapCache = new();
     readonly Dictionary<string, object> _valueCache = new();
 
@@ -105,43 +103,6 @@ public sealed class LegionController : IDisposable
         }
     }
 
-    /// <summary>Raw query for diagnostics: returns every report received within the timeout.</summary>
-    public List<byte[]> QueryRaw(ReadOnlySpan<byte> payload, int timeoutMs = 500)
-    {
-        lock (_lock)
-        {
-            while (_inbox.TryTake(out _)) { }
-            var report = new byte[_reportLen];
-            if (_go2)
-            {
-                report[0] = 0x05;
-                payload[..Math.Min(payload.Length, _reportLen - 1)].CopyTo(report.AsSpan(1));
-            }
-            else payload[..Math.Min(payload.Length, _reportLen - 1)].CopyTo(report.AsSpan(1));
-            _stream.Write(report, 0, _reportLen);
-            _stream.Flush();
-            var list = new List<byte[]>();
-            var deadline = Environment.TickCount64 + timeoutMs;
-            while (_inbox.TryTake(out var r, (int)Math.Max(0, deadline - Environment.TickCount64))) list.Add(r);
-            return list;
-        }
-    }
-
-    /// <summary>Fire-and-forget write.</summary>
-    public void Send(byte cmd, byte sub, ReadOnlySpan<byte> data = default)
-    {
-        lock (_lock)
-        {
-            if (_go2)
-            {
-                var payload = new List<byte> { 0x00, cmd, sub };
-                foreach (var b in data) payload.Add(b);
-                Go2Write([.. payload]);
-            }
-            else Write(cmd, sub, data);
-        }
-    }
-
     void Write(byte cmd, byte sub, ReadOnlySpan<byte> data)
     {
         var report = new byte[_reportLen];
@@ -212,7 +173,17 @@ public sealed class LegionController : IDisposable
     public bool SetFeature(byte f, byte value)
     {
         if (!_go2) return Set(0x04, f, [value]);
-        Cache(f.ToString(), value);
+        Cache(f switch
+        {
+            Feature.RgbEnable => "rgb",
+            Feature.TouchpadEnable => "touchpad",
+            Feature.ImuEnable => "imu",
+            Feature.GamepadMode => "gamepad",
+            Feature.AutoSleep => "sleep",
+            Feature.PollRate => "poll",
+            Feature.ImuBypass => "imubypass",
+            _ => f.ToString(),
+        }, value);
         bool ok = f switch
         {
             Feature.RgbEnable => Go2Command(0x06, 0x70, 0x02, 0x03, value, 0x01) && Go2Command(0x06, 0x70, 0x02, 0x04, value, 0x01),
@@ -308,14 +279,10 @@ public sealed class LegionController : IDisposable
         return Go2Command(0x06, 0x70, 0x02, 0x03, 0x01, 0x01) && Go2Command(0x06, 0x70, 0x02, 0x04, 0x01, 0x01);
     }
 
-    /// <summary>Switch to custom lighting and activate profile n.</summary>
-    public bool UseRgbProfile(int n) => SetRgbMode(1) & SelectRgbProfile(n);
-
     // ---- Gyro ---------------------------------------------------------------------------------
     // The firmware gyro mapping is not used; Legion Helper implements gyro-mouse in software
-    // (GyroMouse.cs). On the Go 2 we explicitly keep the firmware target off.
-    public byte? GetGyroMode() => _go2 ? Cached<byte?>("gyromode", 0) : Get1(0x0D, 0x01);
-
+    // (GyroMouse.cs). On the Go 2 we explicitly keep the firmware target off; on the Go S the
+    // mapping is switched off the same way.
     public bool SetGyroMode(byte mode)
     {
         if (!_go2) return Set(0x0E, 0x01, [mode]);
@@ -421,8 +388,6 @@ public sealed class LegionController : IDisposable
     }
 
     // ---- Go 2 status --------------------------------------------------------------------------
-
-    long _statusAt;
 
     /// <summary>Requests 04 00 B0 01 00 (device status); returns the newest status frame.
     /// The stream also carries status frames on its own (and Legion Space requests them), so a

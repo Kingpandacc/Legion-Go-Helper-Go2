@@ -27,7 +27,6 @@ public static class LegionDevice
 
     public static LegionDeviceKind Kind { get; } = Detect();
     public static bool IsGo2 => Kind == LegionDeviceKind.Go2;
-    public static bool IsGoS => Kind == LegionDeviceKind.GoS;
     public static string Name => Kind switch
     {
         LegionDeviceKind.Go2 => "Legion Go 2",
