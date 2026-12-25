@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.8 (controller navigation activation fix)
+- Fix: controller navigation appeared dead because `Show()`/`Activate()` could not steal foreground from the Game Bar overlay or another app — the window was visible but unfocused, and navigation (foreground-gated for safety) stayed suppressed. Showing a window now force-activates it (Alt tap + `SetForegroundWindow`/`BringWindowToTop` + `AttachThreadInput` fallback), so D-Pad/A/B work immediately after opening via Legion L / tray / window cycling.
+- Fix (found by the diagnostics above): the foreground check compared `GetWindowThreadProcessId`'s *return value* (a thread ID) against our process ID, so it rejected even our own foreground window. It now compares the out-parameter process ID.
+- Fix: focus could get trapped on the power-mode combo (and sliders), because every direction sent arrow keys there. Up/Down now always move focus (arrows only navigate an open dropdown), and Left/Right adjust sliders/open dropdowns but move focus elsewhere — so the whole window is traversable and every control below the mode selector is reachable.
+- Legion L now toggles by default: pressing it opens the app, pressing it again sends every window back to the tray (the hide path now covers child windows too). The Legion button watcher reads the HID stream directly, so this works the same at the desktop, in a game, and in Xbox mode next to ORBIT — the tray helper autostarts at logon and stays resident throughout.
+- Diagnostics: presses that arrive while a Legion Helper window is visible but gated out (not foreground, or paddle held) are now logged as `NAV gated: …`; synthetic-key failures log the Win32 error. Per-intent and focused-control lines remain in the log for support.
+
 ## 0.8.7 (controller navigation)
 - The app's windows are now fully navigable from the controller (new `Hardware/GamepadNav.cs`): **D-Pad / left stick** moves focus (with hold-to-repeat), **A** activates (opens combos, toggles checks, presses buttons), **B** goes back (closes an open dropdown, else hides the window to the tray), **LB/RB** (or X/Y) cycles windows, **Start** shows the main window, **View** hides everything to the tray.
 - Navigation only acts while a Legion Helper window is in front, pauses while joystick/gyro mouse emulation is on (the sticks belong to the mouse then), and stands down while a back paddle is held so paddle chords keep priority.

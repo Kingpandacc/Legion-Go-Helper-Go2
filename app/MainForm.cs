@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using LegionHelper.Hardware;
 using LegionHelper.UI;
 
@@ -445,6 +446,7 @@ public class MainForm : Form
         }
         child.Show();
         child.Activate();
+        ForceActivate(child);
     }
 
     ContextMenuStrip BuildTrayMenu()
@@ -553,12 +555,56 @@ public class MainForm : Form
 
     // ---- Controller navigation (see Hardware/GamepadNav.cs) ----------------------------------
 
+    bool AnyWindowVisible() =>
+        Visible
+        || _fans is { IsDisposed: false, Visible: true }
+        || _controller is { IsDisposed: false, Visible: true }
+        || _extra is { IsDisposed: false, Visible: true }
+        || _rgb is { IsDisposed: false, Visible: true }
+        || _shortcuts is { IsDisposed: false, Visible: true };
+
+    // Show()/Activate() alone often cannot steal foreground from the Game Bar overlay or
+    // another app (Windows foreground restrictions), which leaves the window visible but
+    // unfocused — and controller navigation (foreground-gated for safety) dead. An Alt tap
+    // plus SetForegroundWindow reliably activates our own windows.
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extraInfo);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+
+    static void ForceActivate(Form f)
+    {
+        if (!f.IsHandleCreated) return;
+        // Alt tap first (classic foreground-unlock), then the stronger AttachThreadInput route if needed.
+        keybd_event(0x12 /*VK_MENU*/, 0, 0, UIntPtr.Zero);
+        keybd_event(0x12, 0, 2 /*KEYUP*/, UIntPtr.Zero);
+        BringWindowToTop(f.Handle);
+        SetForegroundWindow(f.Handle);
+        if (GetForegroundWindow() != f.Handle)
+        {
+            uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+            uint curThread = GetCurrentThreadId();
+            if (fgThread != 0 && fgThread != curThread)
+            {
+                AttachThreadInput(curThread, fgThread, true);
+                BringWindowToTop(f.Handle);
+                SetForegroundWindow(f.Handle);
+                AttachThreadInput(curThread, fgThread, false);
+            }
+        }
+        Log.Write($"ForceActivate '{f.Text}': foregroundNow={GetForegroundWindow() == f.Handle}");
+    }
+
     void StartGamepadNav()
     {
         if (_nav is not null) return;
         _nav = new GamepadNav(
             () => _mc.Cfg.GamepadNav && _mc.Cfg.MouseMode == "off",
             () => (_legion?.PaddleBits & 0xC0) != 0 || (_chords?.PaddleHeld ?? false),
+            AnyWindowVisible,
             intent => BeginInvokeSafe(() => HandleNavIntent(intent)));
         _nav.Start();
         Log.Write("Gamepad navigation started");
@@ -573,6 +619,7 @@ public class MainForm : Form
 
     void HandleNavIntent(NavIntent intent)
     {
+        Log.Write($"NAV intent {intent} activeForm={ActiveForm?.Text ?? "<null>"}");
         if (intent == NavIntent.ShowMain) { ShowNearTray(); return; }
         if (intent == NavIntent.HideAll) { HideAllToTray(); return; }
         if (intent is NavIntent.CycleNext or NavIntent.CyclePrev) { CycleForm(intent == NavIntent.CycleNext ? 1 : -1); return; }
@@ -580,26 +627,34 @@ public class MainForm : Form
         var form = ActiveForm;
         if (form is null) return;
         var focused = DeepActiveControl(form);
+        Log.Write($"NAV focused={focused?.GetType().Name ?? "<null>"} text='{focused?.Text}'");
         bool isSlider = focused is Slider;
-        bool isCombo = focused is ComboBox;
+        bool comboOpen = focused is ComboBox openCb && openCb.DroppedDown;
 
+        // Up/Down always move focus (except inside an open dropdown, where they navigate the
+        // list) so combos/sliders can never trap focus; Left/Right adjust sliders and open
+        // dropdowns, and move focus everywhere else.
         switch (intent)
         {
             case NavIntent.Up:
-                if (isSlider || isCombo) NavKeys.Press(NavKeys.VK_UP); else NavKeys.Tab(previous: true);
+                if (comboOpen) NavKeys.Press(NavKeys.VK_UP); else NavKeys.Tab(previous: true);
                 break;
             case NavIntent.Down:
-                if (isSlider || isCombo) NavKeys.Press(NavKeys.VK_DOWN); else NavKeys.Tab(previous: false);
+                if (comboOpen) NavKeys.Press(NavKeys.VK_DOWN); else NavKeys.Tab(previous: false);
                 break;
             case NavIntent.Left:
-                if (isSlider || isCombo) NavKeys.Press(NavKeys.VK_LEFT); else NavKeys.Tab(previous: true);
+                if (comboOpen) NavKeys.Press(NavKeys.VK_UP);
+                else if (isSlider) NavKeys.Press(NavKeys.VK_LEFT);
+                else NavKeys.Tab(previous: true);
                 break;
             case NavIntent.Right:
-                if (isSlider || isCombo) NavKeys.Press(NavKeys.VK_RIGHT); else NavKeys.Tab(previous: false);
+                if (comboOpen) NavKeys.Press(NavKeys.VK_DOWN);
+                else if (isSlider) NavKeys.Press(NavKeys.VK_RIGHT);
+                else NavKeys.Tab(previous: false);
                 break;
             case NavIntent.Activate:
                 if (focused is ComboBox cb && cb.DroppedDown) NavKeys.Press(NavKeys.VK_RETURN);
-                else if (isCombo) NavKeys.AltDown();
+                else if (focused is ComboBox) NavKeys.AltDown();
                 else NavKeys.Press(NavKeys.VK_SPACE);
                 break;
             case NavIntent.Back:
@@ -627,7 +682,9 @@ public class MainForm : Form
 
     void ToggleVisible()
     {
-        if (Visible && WindowState != FormWindowState.Minimized) Hide();
+        // Hiding puts every window back to the tray (not just the main one), so Legion L
+        // reliably opens and closes the whole app — including from Xbox mode / ORBIT.
+        if (Visible && WindowState != FormWindowState.Minimized) HideAllToTray();
         else ShowNearTray();
     }
 
@@ -638,6 +695,7 @@ public class MainForm : Form
         Show();
         WindowState = FormWindowState.Normal;
         Activate();
+        ForceActivate(this);
     }
 
     void Quit()

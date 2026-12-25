@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace LegionHelper.Hardware;
 
@@ -16,7 +17,7 @@ public static class NavKeys
         [FieldOffset(0)] public uint type;
         [FieldOffset(8)] public KeybdInput ki;
     }
-    [DllImport("user32.dll")] static extern uint SendInput(uint n, Input[] inputs, int size);
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, Input[] inputs, int size);
 
     const uint KEYDOWN = 0x0000, KEYUP = 0x0002;
     public const ushort VK_TAB = 0x09, VK_RETURN = 0x0D, VK_SHIFT = 0x10, VK_ESCAPE = 0x1B, VK_SPACE = 0x20,
@@ -24,18 +25,25 @@ public static class NavKeys
 
     static Input Key(ushort vk, bool up) => new() { type = 1, ki = new KeybdInput { wVk = vk, dwFlags = up ? KEYUP : KEYDOWN } };
 
+    static void Send(Input[] inputs, uint expected, string what)
+    {
+        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        if (sent != expected)
+            Log.Write($"NAV SendInput({what}) sent={sent}/{expected} err={Marshal.GetLastWin32Error()}");
+    }
+
     /// <summary>Sends a key press (down+up) to the foreground window.</summary>
-    public static void Press(ushort vk) { SendInput(2, [Key(vk, false), Key(vk, true)], Marshal.SizeOf<Input>()); }
+    public static void Press(ushort vk) => Send([Key(vk, false), Key(vk, true)], 2, $"key 0x{vk:X2}");
 
     /// <summary>Tab (next focus) or Shift+Tab (previous focus).</summary>
     public static void Tab(bool previous)
     {
-        if (previous) SendInput(4, [Key(VK_SHIFT, false), Key(VK_TAB, false), Key(VK_TAB, true), Key(VK_SHIFT, true)], Marshal.SizeOf<Input>());
+        if (previous) Send([Key(VK_SHIFT, false), Key(VK_TAB, false), Key(VK_TAB, true), Key(VK_SHIFT, true)], 4, "shift+tab");
         else Press(VK_TAB);
     }
 
     /// <summary>Alt+Down — opens a focused combo box dropdown.</summary>
-    public static void AltDown() => SendInput(4, [Key(VK_MENU, false), Key(VK_DOWN, false), Key(VK_DOWN, true), Key(VK_MENU, true)], Marshal.SizeOf<Input>());
+    public static void AltDown() => Send([Key(VK_MENU, false), Key(VK_DOWN, false), Key(VK_DOWN, true), Key(VK_MENU, true)], 4, "alt+down");
 }
 
 /// <summary>
@@ -56,6 +64,7 @@ public sealed class GamepadNav : IDisposable
 
     readonly Func<bool> _enabled;
     readonly Func<bool> _paddlesHeld;
+    readonly Func<bool> _anyVisible;
     readonly Action<NavIntent> _intent;
     readonly int _pid = System.Diagnostics.Process.GetCurrentProcess().Id;
     volatile bool _run = true;
@@ -63,10 +72,24 @@ public sealed class GamepadNav : IDisposable
 
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
 
-    public GamepadNav(Func<bool> enabled, Func<bool> paddlesHeld, Action<NavIntent> intent)
+    /// <summary>"Process(pid) 'title'" of the current foreground window, for gated-press diagnostics.</summary>
+    static string FgDescription()
     {
-        _enabled = enabled; _paddlesHeld = paddlesHeld; _intent = intent;
+        var h = GetForegroundWindow();
+        if (h == IntPtr.Zero) return "none";
+        GetWindowThreadProcessId(h, out uint pid);
+        string name = "?";
+        try { name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { }
+        var sb = new StringBuilder(128);
+        GetWindowText(h, sb, 128);
+        return $"{name}({pid}) '{sb}'";
+    }
+
+    public GamepadNav(Func<bool> enabled, Func<bool> paddlesHeld, Func<bool> anyVisible, Action<NavIntent> intent)
+    {
+        _enabled = enabled; _paddlesHeld = paddlesHeld; _anyVisible = anyVisible; _intent = intent;
     }
 
     public void Start()
@@ -86,7 +109,8 @@ public sealed class GamepadNav : IDisposable
     bool IsOurWindowForeground()
     {
         var h = GetForegroundWindow();
-        return h != IntPtr.Zero && GetWindowThreadProcessId(h, out uint pid) == (uint)_pid;
+        // NOTE: GetWindowThreadProcessId RETURNS the creator thread id; the pid comes from the out param.
+        return h != IntPtr.Zero && GetWindowThreadProcessId(h, out uint pid) != 0 && pid == (uint)_pid;
     }
 
     void Loop()
@@ -114,13 +138,22 @@ public sealed class GamepadNav : IDisposable
             bool foreground = IsOurWindowForeground();
             bool paddles = false;
             try { paddles = _paddlesHeld(); } catch { }
-            if (!foreground || paddles) { Thread.Sleep(16); continue; }
+            if (!foreground || paddles)
+            {
+                // Diagnoses "window visible but not foreground" (blocked activation) without spamming during games.
+                bool vis = false;
+                try { vis = _anyVisible(); } catch { }
+                if (vis && down != 0)
+                    Log.Write($"NAV gated: buttons=0x{down:X4} foregroundOurs={foreground} paddlesHeld={paddles} fg={FgDescription()}");
+                Thread.Sleep(16); continue;
+            }
 
             long now = Environment.TickCount64;
+            void Emit(NavIntent i) => _intent(i);
             void Dir(bool held, bool wasHeld, NavIntent intent, ref long nextRepeat)
             {
-                if (held && !wasHeld) { _intent(intent); nextRepeat = now + 400; }
-                else if (held && now >= nextRepeat) { _intent(intent); nextRepeat = now + 130; }
+                if (held && !wasHeld) { Emit(intent); nextRepeat = now + 400; }
+                else if (held && now >= nextRepeat) { Emit(intent); nextRepeat = now + 130; }
                 else if (!held) nextRepeat = 0;
             }
             Dir(up, wasUp, NavIntent.Up, ref repUp);
@@ -128,12 +161,12 @@ public sealed class GamepadNav : IDisposable
             Dir(left, wasLeft, NavIntent.Left, ref repLeft);
             Dir(right, wasRight, NavIntent.Right, ref repRight);
 
-            if ((down & BTN_A) != 0) _intent(NavIntent.Activate);
-            if ((down & BTN_B) != 0) _intent(NavIntent.Back);
-            if ((down & (RB | BTN_Y)) != 0) _intent(NavIntent.CycleNext);
-            if ((down & (LB | BTN_X)) != 0) _intent(NavIntent.CyclePrev);
-            if ((down & START) != 0) _intent(NavIntent.ShowMain);
-            if ((down & BACK) != 0) _intent(NavIntent.HideAll);
+            if ((down & BTN_A) != 0) Emit(NavIntent.Activate);
+            if ((down & BTN_B) != 0) Emit(NavIntent.Back);
+            if ((down & (RB | BTN_Y)) != 0) Emit(NavIntent.CycleNext);
+            if ((down & (LB | BTN_X)) != 0) Emit(NavIntent.CyclePrev);
+            if ((down & START) != 0) Emit(NavIntent.ShowMain);
+            if ((down & BACK) != 0) Emit(NavIntent.HideAll);
 
             Thread.Sleep(16);
         }

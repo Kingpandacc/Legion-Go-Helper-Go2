@@ -71,7 +71,8 @@ public class Config
     public bool ChordsEnabled { get; set; }
 
     /// <summary>Actions for the Legion L / Legion R buttons (Shortcuts action ids; null = none).</summary>
-    public string? LegionLAction { get; set; }
+    /// <summary>Default: Legion L toggles the app between tray and window (existing configs keep their choice).</summary>
+    public string? LegionLAction { get; set; } = "app:toggle";
     public string? LegionRAction { get; set; }
     public Dictionary<string, string> Chords { get; set; } = new()
     {
