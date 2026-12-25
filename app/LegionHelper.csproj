@@ -14,7 +14,7 @@
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <Version>0.8.8</Version>
+    <Version>0.8.9</Version>
     <!-- No PDB in release builds and no local paths in the binary (safe to publish) -->
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

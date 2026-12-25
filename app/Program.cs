@@ -19,6 +19,10 @@ static class Program
         using var mutex = new Mutex(true, @"Global\LegionHelper.SingleInstance", out bool first);
         if (!first)
         {
+            // A background (-tray) launch while already running must stay hidden: autostart
+            // can legitimately fire twice (logon task + Startup folder entry), and popping
+            // the window up at every logon would be a bug, not a feature.
+            if (args.Contains("-tray")) { Log.Write("Second -tray launch ignored (already running hidden)"); return; }
             // Ask the running instance to show itself.
             using var ev = EventWaitHandle.OpenExisting(@"Global\LegionHelper.Show");
             ev.Set();

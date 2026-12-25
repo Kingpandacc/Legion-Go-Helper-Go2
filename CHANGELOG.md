@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.9 (startup apps visibility)
+- Autostart is now also listed in **Settings → Apps → Startup** (and Task Manager → Startup) as "Legion Helper", via a Startup-folder launcher that triggers the existing elevated logon task hidden — no extra UAC prompt at sign-in. A second background (`-tray`) launch while the helper is already running now exits silently instead of popping the window up, so overlapping autostart triggers (logon task + Startup entry) stay invisible.
+
 ## 0.8.8 (controller navigation activation fix)
 - Fix: controller navigation appeared dead because `Show()`/`Activate()` could not steal foreground from the Game Bar overlay or another app — the window was visible but unfocused, and navigation (foreground-gated for safety) stayed suppressed. Showing a window now force-activates it (Alt tap + `SetForegroundWindow`/`BringWindowToTop` + `AttachThreadInput` fallback), so D-Pad/A/B work immediately after opening via Legion L / tray / window cycling.
 - Fix (found by the diagnostics above): the foreground check compared `GetWindowThreadProcessId`'s *return value* (a thread ID) against our process ID, so it rejected even our own foreground window. It now compares the out-parameter process ID.
