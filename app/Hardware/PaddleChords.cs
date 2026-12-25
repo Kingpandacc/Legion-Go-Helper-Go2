@@ -31,6 +31,9 @@ public sealed class PaddleChords : IDisposable
     /// <summary>Raised on a background thread with (paddle "Y1"/"Y2", button id).</summary>
     public event Action<string, string>? Chord;
 
+    /// <summary>True while Y1 or Y2 is held (gamepad navigation stands down then, so chords win).</summary>
+    public bool PaddleHeld => _y1 || _y2;
+
     delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern IntPtr SetWindowsHookExW(int id, HookProc p, IntPtr mod, uint tid);
     [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);

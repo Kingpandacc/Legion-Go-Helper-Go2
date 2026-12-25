@@ -7,7 +7,7 @@ public class ExtraForm : Form
 {
     readonly ModeControl _mc;
     readonly Func<bool> _hotkeyChanged;   // re-registers the hotkey; false = Windows refused (in use)
-    readonly RCheckBox _osd = new(), _flash = new(), _cycleCustom = new();
+    readonly RCheckBox _osd = new(), _flash = new(), _cycleCustom = new(), _gamepadNav = new();
     readonly RComboBox _cycleKey = new();
     readonly RCheckBox[] _mods = [new() { Text = "Ctrl" }, new() { Text = "Alt" }, new() { Text = "Shift" }, new() { Text = "Win" }];
     static readonly uint[] ModBits = [0x2 /*MOD_CONTROL*/, 0x1 /*MOD_ALT*/, 0x4 /*MOD_SHIFT*/, 0x8 /*MOD_WIN*/];
@@ -70,6 +70,15 @@ public class ExtraForm : Form
         preview.Click += (_, _) => MainForm.ModeFeedback(_mc.CurrentMode, _mc.Cfg, force: true);
         Controls.Add(preview);
         y += S(52);
+
+        L("Controller navigation", y, Theme.Title); y += S(32);
+        _gamepadNav.Text = "D-Pad / stick, A select, B back, LB/RB switch window";
+        _gamepadNav.SetBounds(pad, y, w, S(30)); Controls.Add(_gamepadNav); y += S(36);
+        _gamepadNav.Checked = _mc.Cfg.GamepadNav;
+        _gamepadNav.Click += (_, _) => { _mc.Cfg.GamepadNav = _gamepadNav.Checked; _mc.Cfg.Save(); };
+        L("Works in every Legion Helper window while it is in front. It pauses while joystick/gyro mouse is on, and while a back paddle is held (chords win).",
+            y, null, Theme.ForeDim, 44);
+        y += S(54);
 
         L("Mode cycle shortcut", y, Theme.Title); y += S(32);
         int mw = w / 4;

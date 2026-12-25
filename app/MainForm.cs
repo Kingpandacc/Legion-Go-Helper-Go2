@@ -60,6 +60,7 @@ public class MainForm : Form
         {
             RegisterCycleHotkey();
             UpdateLegionWatcher();
+            StartGamepadNav();
             if (_mc.Cfg.ChordsEnabled) StartChordHook();
         };
         VisibleChanged += (_, _) => { _poll.Enabled = Visible; if (Visible) { RefreshUI(); PollSensors(); RefreshLights(); } };
@@ -326,6 +327,7 @@ public class MainForm : Form
         return true;
     }
 
+    GamepadNav? _nav;
     ControllerState? _legion;
 
     /// <summary>
@@ -549,6 +551,80 @@ public class MainForm : Form
             .ContinueWith(t => BeginInvokeSafe(() => { _lightsOn = t.Result is byte b ? b == 1 : null; UpdateLightsButton(); }));
     }
 
+    // ---- Controller navigation (see Hardware/GamepadNav.cs) ----------------------------------
+
+    void StartGamepadNav()
+    {
+        if (_nav is not null) return;
+        _nav = new GamepadNav(
+            () => _mc.Cfg.GamepadNav && _mc.Cfg.MouseMode == "off",
+            () => (_legion?.PaddleBits & 0xC0) != 0 || (_chords?.PaddleHeld ?? false),
+            intent => BeginInvokeSafe(() => HandleNavIntent(intent)));
+        _nav.Start();
+        Log.Write("Gamepad navigation started");
+    }
+
+    static Control? DeepActiveControl(Form f)
+    {
+        Control? c = f.ActiveControl;
+        while (c is ContainerControl cc && cc.ActiveControl is { } inner) c = inner;
+        return c;
+    }
+
+    void HandleNavIntent(NavIntent intent)
+    {
+        if (intent == NavIntent.ShowMain) { ShowNearTray(); return; }
+        if (intent == NavIntent.HideAll) { HideAllToTray(); return; }
+        if (intent is NavIntent.CycleNext or NavIntent.CyclePrev) { CycleForm(intent == NavIntent.CycleNext ? 1 : -1); return; }
+
+        var form = ActiveForm;
+        if (form is null) return;
+        var focused = DeepActiveControl(form);
+        bool isSlider = focused is Slider;
+        bool isCombo = focused is ComboBox;
+
+        switch (intent)
+        {
+            case NavIntent.Up:
+                if (isSlider || isCombo) NavKeys.Press(NavKeys.VK_UP); else NavKeys.Tab(previous: true);
+                break;
+            case NavIntent.Down:
+                if (isSlider || isCombo) NavKeys.Press(NavKeys.VK_DOWN); else NavKeys.Tab(previous: false);
+                break;
+            case NavIntent.Left:
+                if (isSlider || isCombo) NavKeys.Press(NavKeys.VK_LEFT); else NavKeys.Tab(previous: true);
+                break;
+            case NavIntent.Right:
+                if (isSlider || isCombo) NavKeys.Press(NavKeys.VK_RIGHT); else NavKeys.Tab(previous: false);
+                break;
+            case NavIntent.Activate:
+                if (focused is ComboBox cb && cb.DroppedDown) NavKeys.Press(NavKeys.VK_RETURN);
+                else if (isCombo) NavKeys.AltDown();
+                else NavKeys.Press(NavKeys.VK_SPACE);
+                break;
+            case NavIntent.Back:
+                if (focused is ComboBox cb2 && cb2.DroppedDown) NavKeys.Press(NavKeys.VK_ESCAPE);
+                else if (form == this) HideAllToTray();
+                else form.Hide();
+                break;
+        }
+    }
+
+    void HideAllToTray() { Hide(); _fans?.Hide(); _controller?.Hide(); _extra?.Hide(); _rgb?.Hide(); _shortcuts?.Hide(); }
+
+    void CycleForm(int dir)
+    {
+        var forms = new List<Form> { this };
+        if (_fans is { IsDisposed: false }) forms.Add(_fans);
+        if (_controller is { IsDisposed: false }) forms.Add(_controller);
+        if (_extra is { IsDisposed: false }) forms.Add(_extra);
+        if (_rgb is { IsDisposed: false }) forms.Add(_rgb);
+        if (_shortcuts is { IsDisposed: false }) forms.Add(_shortcuts);
+        Form current = ActiveForm is { } af && forms.Contains(af) ? af : this;
+        var target = forms[(forms.IndexOf(current) + dir + forms.Count) % forms.Count];
+        if (target == this) ShowNearTray(); else ShowChild(target);
+    }
+
     void ToggleVisible()
     {
         if (Visible && WindowState != FormWindowState.Minimized) Hide();
@@ -580,6 +656,7 @@ public class MainForm : Form
         UnregisterHotKey(Handle, HotkeyId);
         JoystickMouse.Stop();
         _chords?.Dispose();
+        _nav?.Dispose();
         _legion?.Dispose();
         Lighting.Shutdown();
         GyroMouse.Stop();

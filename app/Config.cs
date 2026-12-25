@@ -64,6 +64,9 @@ public class Config
     /// <summary>Clicks on RB (left) / LB (right) instead of RT / LT.</summary>
     public bool JoystickMouseBumpers { get; set; }
 
+    /// <summary>Navigate the app's windows with the controller (D-Pad/stick, A, B, LB/RB). Auto-disabled while a mouse-emulation mode is active.</summary>
+    public bool GamepadNav { get; set; } = true;
+
     /// <summary>Back-paddle chords (Y1/Y2 + D-pad/ABXY). Key = "Y1+DUp" etc., value = Shortcuts action id.</summary>
     public bool ChordsEnabled { get; set; }
 

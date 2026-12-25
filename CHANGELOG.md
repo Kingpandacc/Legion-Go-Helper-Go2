@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.7 (controller navigation)
+- The app's windows are now fully navigable from the controller (new `Hardware/GamepadNav.cs`): **D-Pad / left stick** moves focus (with hold-to-repeat), **A** activates (opens combos, toggles checks, presses buttons), **B** goes back (closes an open dropdown, else hides the window to the tray), **LB/RB** (or X/Y) cycles windows, **Start** shows the main window, **View** hides everything to the tray.
+- Navigation only acts while a Legion Helper window is in front, pauses while joystick/gyro mouse emulation is on (the sticks belong to the mouse then), and stands down while a back paddle is held so paddle chords keep priority.
+- Focus is now visible: themed buttons draw a white focus border, checkboxes highlight on focus, and the custom slider joined the tab order and accepts all four arrow keys.
+- Toggle in **Extra → Controller navigation** (on by default; existing configs without the setting default to on).
+
 ## 0.8.6 (cleanup, both devices kept)
 - Removed dead code with no callers on either device (`QueryRaw`, `Send`, `GetGyroMode`, `UseRgbProfile`, `IsGoS`, `HIDP_OK` and unused LampArray HID imports).
 - Consolidated the duplicated SetupDi HID enumeration in `ControllerState` onto the shared `HidEnum` (Go S state path now resolves through `HidEnum.Devices()`); behaviour on Go S and Go 2 is unchanged.

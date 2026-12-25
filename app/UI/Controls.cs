@@ -67,6 +67,8 @@ public class RButton : Button
 
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -79,6 +81,11 @@ public class RButton : Button
         if (_active)
         {
             using var pen = new Pen(AccentColor, 2.5f);
+            g.DrawPath(pen, path);
+        }
+        if (Focused) // controller/keyboard navigation highlight
+        {
+            using var pen = new Pen(Color.White, 2f);
             g.DrawPath(pen, path);
         }
         TextRenderer.DrawText(g, Text, Font, ClientRectangle, Enabled ? ForeColor : Theme.ForeDim,
@@ -169,6 +176,8 @@ public class RCheckBox : CheckBox
 
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -185,12 +194,13 @@ public class RCheckBox : CheckBox
                 g.FillPath(fill, path);
                 using var tick = new Pen(Color.White, box / 8) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
                 g.DrawLines(tick, [new PointF(r.X + box * 0.24f, r.Y + box * 0.52f), new PointF(r.X + box * 0.43f, r.Y + box * 0.70f), new PointF(r.X + box * 0.77f, r.Y + box * 0.32f)]);
+                if (Focused) using (var pen = new Pen(Color.White, 2f)) g.DrawRectangle(pen, r); // keyboard/controller focus
             }
             else
             {
                 using var fill = new SolidBrush(_hover ? Theme.ButtonHover : Theme.Button);
                 g.FillPath(fill, path);
-                using var pen = new Pen(_hover ? AccentColor : Theme.Border, 1.5f);
+                using var pen = new Pen(Focused ? Color.White : _hover ? AccentColor : Theme.Border, 1.5f); // white = keyboard/controller focus
                 g.DrawPath(pen, path);
             }
         }
@@ -230,6 +240,7 @@ public class Slider : Control
     public Slider()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+        TabStop = true; // reachable by keyboard / controller navigation
         Height = 28;
         Cursor = Cursors.Hand;
     }
@@ -249,11 +260,11 @@ public class Slider : Control
         _drag = false; ValueCommitted?.Invoke(this, EventArgs.Empty);
     }
 
-    protected override bool IsInputKey(Keys k) => k is Keys.Left or Keys.Right || base.IsInputKey(k);
+    protected override bool IsInputKey(Keys k) => k is Keys.Left or Keys.Right or Keys.Up or Keys.Down || base.IsInputKey(k);
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.KeyCode == Keys.Left) { Value -= Step; ValueCommitted?.Invoke(this, EventArgs.Empty); }
-        if (e.KeyCode == Keys.Right) { Value += Step; ValueCommitted?.Invoke(this, EventArgs.Empty); }
+        if (e.KeyCode is Keys.Left or Keys.Down) { Value -= Step; ValueCommitted?.Invoke(this, EventArgs.Empty); }
+        if (e.KeyCode is Keys.Right or Keys.Up) { Value += Step; ValueCommitted?.Invoke(this, EventArgs.Empty); }
     }
 
     protected override void OnPaint(PaintEventArgs e)
