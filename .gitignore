@@ -1,0 +1,10 @@
+# Build output
+bin/
+obj/
+dist/
+/LegionHelper.exe
+*.user
+.vs/
+
+# Personal reference sketch (traced over manual artwork) - not for publishing
+mappinglamps.png
