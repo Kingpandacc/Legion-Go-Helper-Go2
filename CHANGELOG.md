@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.10 (no more UAC prompts)
+- Manual launches no longer prompt: the exe now starts `asInvoker` and relays to the already-elevated tray instance through its silent `HighestAvailable` logon task (asking it to show the window via a request file, since named-event signaling is blocked across integrity levels), instead of demanding administrator rights on every double-click. The classic UAC relaunch remains only as a one-time fallback when the logon task does not exist yet — tick **Run on startup** once and launches are prompt-free forever. Autostart behaviour is unchanged.
+
 ## 0.8.9 (startup apps visibility)
 - Autostart is now also listed in **Settings → Apps → Startup** (and Task Manager → Startup) as "Legion Helper", via a Startup-folder launcher that triggers the existing elevated logon task hidden — no extra UAC prompt at sign-in. A second background (`-tray`) launch while the helper is already running now exits silently instead of popping the window up, so overlapping autostart triggers (logon task + Startup entry) stay invisible.
 

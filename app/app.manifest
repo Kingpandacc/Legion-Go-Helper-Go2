@@ -4,8 +4,13 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- Lenovo Gaming Zone WMI methods require elevation -->
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+        <!--
+          asInvoker on purpose: Lenovo Gaming Zone WMI methods require elevation, but prompting
+          at every manual launch is miserable. Program.cs relays non-elevated launches to the
+          already-elevated tray instance (via its HighestAvailable logon task, silently) and
+          only falls back to a UAC relaunch when that task does not exist yet.
+        -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

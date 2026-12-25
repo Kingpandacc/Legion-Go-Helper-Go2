@@ -16,6 +16,7 @@ public static class Probe
         void Say(string s) { Console.WriteLine(s); Log.Write("PROBE: " + s); }
 
         Say("=== Legion Helper hardware probe ===");
+        Say($"Elevated: {Program.IsElevated} (hardware writes need an elevated process; run -probe-write from an admin terminal or via the LegionHelper task)");
         Say($"Device: {LegionDevice.Name} (kind={LegionDevice.Kind}, VID=0x{LegionDevice.Vid:X4}, PIDs={string.Join(",", LegionDevice.Pids.Select(p => $"0x{p:X4}"))})");
         Say($"Command report: id=0x{LegionDevice.CommandReportId:X2} len={LegionDevice.CommandReportLength}; state len={LegionDevice.StateReportLength}; lamps={LegionDevice.LampCount}");
 

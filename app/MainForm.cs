@@ -9,6 +9,10 @@ public class MainForm : Form
     readonly ModeControl _mc;
     readonly NotifyIcon _tray;
     readonly System.Windows.Forms.Timer _poll = new() { Interval = 2000 };
+    readonly System.Windows.Forms.Timer _showPoll = new() { Interval = 500 };
+    // Written by non-elevated launches relaying through the task (named-event signaling is
+    // blocked across integrity levels; a same-user file is not). Polled while tray-resident.
+    readonly string _showRequestPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LegionHelper", "show.request");
 
     readonly Label _lblMode = new(), _lblSensors = new(), _lblScreen = new(), _lblBattery = new(), _lblBatteryInfo = new();
     readonly Dictionary<ThermalMode, RButton> _modeButtons = new();
@@ -55,6 +59,8 @@ public class MainForm : Form
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleVisible(); };
 
         _poll.Tick += (_, _) => PollSensors();
+        _showPoll.Tick += (_, _) => CheckShowRequest();
+        _showPoll.Start();
         _mc.Changed += () => BeginInvokeSafe(RefreshUI);
         _mc.ModeSwitched += m => BeginInvokeSafe(() => ModeFeedback(m, _mc.Cfg));
         HandleCreated += (_, _) =>
@@ -596,6 +602,18 @@ public class MainForm : Form
             }
         }
         Log.Write($"ForceActivate '{f.Text}': foregroundNow={GetForegroundWindow() == f.Handle}");
+    }
+
+    void CheckShowRequest()
+    {
+        try
+        {
+            if (!File.Exists(_showRequestPath)) return;
+            File.Delete(_showRequestPath);
+            Log.Write("Show requested via file (non-elevated relay)");
+            ShowNearTray();
+        }
+        catch { }
     }
 
     void StartGamepadNav()
