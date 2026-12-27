@@ -416,8 +416,10 @@ public class MainForm : Form
                 Notify($"Screen {hz} Hz", Theme.Balanced);
                 break;
             }
-            case "app:toggle":
-            case "guide:toggle": ToggleVisible(); break;
+            case "app:toggle": ToggleVisible(); break;
+            // Guide behaviour: open Game Bar (virtual-pad Guide press, Win+G fallback) — NOT the helper window.
+            case "guide:press":
+            case "guide:toggle": GuideButton.Press(); break;
             case "app:show": ShowNearTray(); break;
             case "touchkb:toggle": Shortcuts.ToggleTouchKeyboard(); break;
             case "charge:toggle":
@@ -666,7 +668,6 @@ public class MainForm : Form
     void HandleNavIntent(NavIntent intent)
     {
         Log.Write($"NAV intent {intent} activeForm={ActiveForm?.Text ?? "<null>"}");
-        if (intent == NavIntent.ToggleApp) { ToggleVisible(); return; }
         if (intent == NavIntent.ShowMain) { ShowNearTray(); return; }
         if (intent == NavIntent.HideAll) { HideAllToTray(); return; }
         if (intent is NavIntent.CycleNext or NavIntent.CyclePrev) { CycleForm(intent == NavIntent.CycleNext ? 1 : -1); return; }

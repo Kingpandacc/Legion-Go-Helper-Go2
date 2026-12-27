@@ -4,7 +4,7 @@ using System.Text;
 namespace LegionHelper.Hardware;
 
 /// <summary>What the controller asked the UI to do (produced on the poll thread, handled on the UI thread).</summary>
-public enum NavIntent { Up, Down, Left, Right, Activate, Back, CycleNext, CyclePrev, ShowMain, HideAll, ToggleApp }
+public enum NavIntent { Up, Down, Left, Right, Activate, Back, CycleNext, CyclePrev, ShowMain, HideAll }
 
 /// <summary>Synthetic keyboard input for gamepad navigation (same-process windows, so plain SendInput is faithful).</summary>
 public static class NavKeys
@@ -136,14 +136,10 @@ public sealed class GamepadNav : IDisposable
             // Always track edges, even while inactive, so nothing bursts when the window gains focus.
             prevButtons = buttons; pUp = up; pDown = downDir; pLeft = left; pRight = right;
 
-            // Guide (Xbox) button: global toggle, emitted regardless of foreground/paddles.
-            // Xbox mode/Game Bar prefer Guide over Win+G, and the HID stream cannot be relied
-            // on there; XInput reports Guide on the standard 0x0400 bit where the OS passes it.
+            // Guide (Xbox) button: observed only. Guide belongs to Game Bar/Xbox mode natively
+            // (opening Game Bar is its job) — the helper must never toggle on it.
             if ((down & GUIDE) != 0)
-            {
-                Log.Write($"NAV guide button (XInput buttons=0x{buttons:X4})");
-                _intent(NavIntent.ToggleApp);
-            }
+                Log.Write($"NAV guide button observed (XInput buttons=0x{buttons:X4}) - left to Game Bar");
             ushort unknown = (ushort)(buttons & ~KNOWN_MASK);
             if (unknown != 0 && (down & unknown) != 0)
                 Log.Write($"NAV unknown XInput bits 0x{unknown:X4} (all=0x{buttons:X4})");

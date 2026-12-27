@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.12 (Guide belongs to Game Bar)
+- Corrected Guide handling: the physical Xbox Guide button is Game Bar's again — the helper no longer toggles on it (presses are only logged when observed).
+- The **Guide button** shortcut action (assignable to Legion L/R) now presses Guide on a ViGEm virtual pad — the way GoTweaks opens Game Bar in Xbox mode, where Win+G is ignored — with Win+G as a desktop fallback when the ViGEmBus driver isn't installed. The 0.8.11 `guide:toggle` config id is still accepted and now means this. Opening the helper itself remains Legion L toggle / Desktop-front-button in fullscreen (TopMost overlay).
+
 ## 0.8.11 (Xbox mode opening + Guide button)
 - Windows now surface over fullscreen Xbox mode / fullscreen games: when a fullscreen app is foreground, helper windows show TopMost (cleared again when hidden to the tray) instead of opening invisibly behind ORBIT. Autostart itself was already working (elevated logon task) — this makes the toggled window actually visible there.
 - **Guide button** (Xbox button, XInput 0x0400) now toggles the helper from anywhere, like Legion L — Xbox mode/Game Bar prefer Guide over Win+G. Unknown XInput bits are logged for diagnosis on drivers that report Guide differently. A new **Guide button** shortcut action (Shortcuts window / Legion L/R assignment) triggers the same toggle, so a Legion button can be remapped to Guide behaviour instead of a Win+G keystroke that Xbox mode ignores.
