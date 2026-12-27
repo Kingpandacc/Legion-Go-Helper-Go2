@@ -19,9 +19,13 @@ namespace LegionHelper.Hardware;
 public sealed class ControllerState : IDisposable
 {
     public enum LegionButton { L, R }
+    public enum FrontButton { Desktop, Page }
 
     /// <summary>Raised on a background thread when a Legion button is pressed (rising edge).</summary>
     public event Action<LegionButton>? Pressed;
+
+    /// <summary>Go 2 front buttons (Desktop 0x40 / Page 0x20 in FrontBits), rising edge, bg thread.</summary>
+    public event Action<FrontButton>? FrontPressed;
 
     /// <summary>Raw paddle/aux bits from the last Go 2 report (Y1 0x80, Y2 0x40, ...).</summary>
     public volatile byte PaddleBits;
@@ -52,6 +56,7 @@ public sealed class ControllerState : IDisposable
     void Loop()
     {
         byte prevLegion = 0;
+        byte prevFront = 0;
         while (_run)
         {
             try
@@ -84,6 +89,10 @@ public sealed class ControllerState : IDisposable
                         byte legion = buf[btnBase];
                         PaddleBits = btnBase + 2 < n ? buf[btnBase + 2] : (byte)0;
                         FrontBits = buf[initialized ? 19 : btnBase + 3];
+                        byte frontDown = (byte)(FrontBits & ~prevFront);
+                        prevFront = FrontBits;
+                        if ((frontDown & 0x40) != 0) FrontPressed?.Invoke(FrontButton.Desktop);
+                        if ((frontDown & 0x20) != 0) FrontPressed?.Invoke(FrontButton.Page);
                         byte down = (byte)(legion & ~prevLegion);
                         prevLegion = legion;
                         if ((down & 0x80) != 0) Pressed?.Invoke(LegionButton.L);
@@ -104,6 +113,7 @@ public sealed class ControllerState : IDisposable
                 // device re-enumerated (RGB mode switch, sleep, half detach): reopen after a moment
                 Connected = false;
                 prevLegion = 0;
+                prevFront = 0;
                 Thread.Sleep(1500);
             }
             catch { }

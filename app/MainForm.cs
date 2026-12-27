@@ -352,6 +352,7 @@ public class MainForm : Form
                 string? id = b == ControllerState.LegionButton.L ? _mc.Cfg.LegionLAction : _mc.Cfg.LegionRAction;
                 if (!string.IsNullOrEmpty(id)) BeginInvokeSafe(() => RunShortcut(id));
             };
+            _legion.FrontPressed += b => BeginInvokeSafe(() => HandleFrontButton(b));
             Log.Write($"Legion button watcher started ({LegionDevice.Name})");
         }
         return _legion;
@@ -415,7 +416,8 @@ public class MainForm : Form
                 Notify($"Screen {hz} Hz", Theme.Balanced);
                 break;
             }
-            case "app:toggle": ToggleVisible(); break;
+            case "app:toggle":
+            case "guide:toggle": ToggleVisible(); break;
             case "app:show": ShowNearTray(); break;
             case "touchkb:toggle": Shortcuts.ToggleTouchKeyboard(); break;
             case "charge:toggle":
@@ -450,6 +452,7 @@ public class MainForm : Form
             int y = Math.Clamp(Bottom - child.Height, wa.Top, Math.Max(wa.Top, wa.Bottom - child.Height));
             child.Location = new Point(x, y);
         }
+        child.TopMost = IsFullscreenForeground();
         child.Show();
         child.Activate();
         ForceActivate(child);
@@ -616,6 +619,31 @@ public class MainForm : Form
         catch { }
     }
 
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT rect);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+
+    /// <summary>True when another app (Xbox mode/ORBIT, a fullscreen game) owns the full screen.
+    /// Our small windows then need TopMost to surface over it instead of hiding behind it.</summary>
+    bool IsFullscreenForeground()
+    {
+        var h = GetForegroundWindow();
+        if (h == IntPtr.Zero || h == Handle) return false;
+        if (!GetWindowRect(h, out var r)) return false;
+        var b = Screen.PrimaryScreen!.Bounds;
+        return r.Right - r.Left >= b.Width * 0.92 && r.Bottom - r.Top >= b.Height * 0.92;
+    }
+
+    void HandleFrontButton(ControllerState.FrontButton b)
+    {
+        // The Desktop front button's firmware Win+G is ignored by Xbox mode; in fullscreen
+        // (Xbox mode) the button toggles the helper instead, like Legion L / Guide.
+        if (b == ControllerState.FrontButton.Desktop && IsFullscreenForeground())
+        {
+            Log.Write("Desktop front button in fullscreen -> toggle helper");
+            ToggleVisible();
+        }
+    }
+
     void StartGamepadNav()
     {
         if (_nav is not null) return;
@@ -638,6 +666,7 @@ public class MainForm : Form
     void HandleNavIntent(NavIntent intent)
     {
         Log.Write($"NAV intent {intent} activeForm={ActiveForm?.Text ?? "<null>"}");
+        if (intent == NavIntent.ToggleApp) { ToggleVisible(); return; }
         if (intent == NavIntent.ShowMain) { ShowNearTray(); return; }
         if (intent == NavIntent.HideAll) { HideAllToTray(); return; }
         if (intent is NavIntent.CycleNext or NavIntent.CyclePrev) { CycleForm(intent == NavIntent.CycleNext ? 1 : -1); return; }
@@ -683,7 +712,16 @@ public class MainForm : Form
         }
     }
 
-    void HideAllToTray() { Hide(); _fans?.Hide(); _controller?.Hide(); _extra?.Hide(); _rgb?.Hide(); _shortcuts?.Hide(); }
+    void HideAllToTray()
+    {
+        TopMost = false;
+        if (_fans is { IsDisposed: false }) _fans.TopMost = false;
+        if (_controller is { IsDisposed: false }) _controller.TopMost = false;
+        if (_extra is { IsDisposed: false }) _extra.TopMost = false;
+        if (_rgb is { IsDisposed: false }) _rgb.TopMost = false;
+        if (_shortcuts is { IsDisposed: false }) _shortcuts.TopMost = false;
+        Hide(); _fans?.Hide(); _controller?.Hide(); _extra?.Hide(); _rgb?.Hide(); _shortcuts?.Hide();
+    }
 
     void CycleForm(int dir)
     {
@@ -710,6 +748,7 @@ public class MainForm : Form
     {
         var wa = Screen.PrimaryScreen!.WorkingArea;
         if (!Visible) Location = new Point(wa.Right - Width - S(8), wa.Bottom - Height - S(8));
+        TopMost = IsFullscreenForeground(); // surface over Xbox mode / fullscreen games instead of hiding behind them
         Show();
         WindowState = FormWindowState.Normal;
         Activate();

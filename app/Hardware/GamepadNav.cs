@@ -4,7 +4,7 @@ using System.Text;
 namespace LegionHelper.Hardware;
 
 /// <summary>What the controller asked the UI to do (produced on the poll thread, handled on the UI thread).</summary>
-public enum NavIntent { Up, Down, Left, Right, Activate, Back, CycleNext, CyclePrev, ShowMain, HideAll }
+public enum NavIntent { Up, Down, Left, Right, Activate, Back, CycleNext, CyclePrev, ShowMain, HideAll, ToggleApp }
 
 /// <summary>Synthetic keyboard input for gamepad navigation (same-process windows, so plain SendInput is faithful).</summary>
 public static class NavKeys
@@ -60,7 +60,8 @@ public static class NavKeys
 public sealed class GamepadNav : IDisposable
 {
     const ushort DPAD_UP = 0x0001, DPAD_DOWN = 0x0002, DPAD_LEFT = 0x0004, DPAD_RIGHT = 0x0008,
-        START = 0x0010, BACK = 0x0020, LB = 0x0100, RB = 0x0200, BTN_A = 0x1000, BTN_B = 0x2000, BTN_X = 0x4000, BTN_Y = 0x8000;
+        START = 0x0010, BACK = 0x0020, LB = 0x0100, RB = 0x0200, GUIDE = 0x0400, BTN_A = 0x1000, BTN_B = 0x2000, BTN_X = 0x4000, BTN_Y = 0x8000;
+    const ushort KNOWN_MASK = 0x77FF; // every assigned XInput button bit except the unused 0x0800
 
     readonly Func<bool> _enabled;
     readonly Func<bool> _paddlesHeld;
@@ -134,6 +135,18 @@ public sealed class GamepadNav : IDisposable
             bool wasUp = pUp, wasDown = pDown, wasLeft = pLeft, wasRight = pRight;
             // Always track edges, even while inactive, so nothing bursts when the window gains focus.
             prevButtons = buttons; pUp = up; pDown = downDir; pLeft = left; pRight = right;
+
+            // Guide (Xbox) button: global toggle, emitted regardless of foreground/paddles.
+            // Xbox mode/Game Bar prefer Guide over Win+G, and the HID stream cannot be relied
+            // on there; XInput reports Guide on the standard 0x0400 bit where the OS passes it.
+            if ((down & GUIDE) != 0)
+            {
+                Log.Write($"NAV guide button (XInput buttons=0x{buttons:X4})");
+                _intent(NavIntent.ToggleApp);
+            }
+            ushort unknown = (ushort)(buttons & ~KNOWN_MASK);
+            if (unknown != 0 && (down & unknown) != 0)
+                Log.Write($"NAV unknown XInput bits 0x{unknown:X4} (all=0x{buttons:X4})");
 
             bool foreground = IsOurWindowForeground();
             bool paddles = false;

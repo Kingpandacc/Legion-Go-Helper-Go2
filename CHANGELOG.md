@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.11 (Xbox mode opening + Guide button)
+- Windows now surface over fullscreen Xbox mode / fullscreen games: when a fullscreen app is foreground, helper windows show TopMost (cleared again when hidden to the tray) instead of opening invisibly behind ORBIT. Autostart itself was already working (elevated logon task) — this makes the toggled window actually visible there.
+- **Guide button** (Xbox button, XInput 0x0400) now toggles the helper from anywhere, like Legion L — Xbox mode/Game Bar prefer Guide over Win+G. Unknown XInput bits are logged for diagnosis on drivers that report Guide differently. A new **Guide button** shortcut action (Shortcuts window / Legion L/R assignment) triggers the same toggle, so a Legion button can be remapped to Guide behaviour instead of a Win+G keystroke that Xbox mode ignores.
+- In fullscreen, the **Desktop front button** (whose firmware Win+G Xbox mode ignores) also toggles the helper.
+
 ## 0.8.10 (no more UAC prompts)
 - Manual launches no longer prompt: the exe now starts `asInvoker` and relays to the already-elevated tray instance through its silent `HighestAvailable` logon task (asking it to show the window via a request file, since named-event signaling is blocked across integrity levels), instead of demanding administrator rights on every double-click. The classic UAC relaunch remains only as a one-time fallback when the logon task does not exist yet — tick **Run on startup** once and launches are prompt-free forever. Autostart behaviour is unchanged.
 

@@ -36,6 +36,7 @@ public static class Shortcuts
             new("screen:toggle", "Screen: 60 / 120 Hz"),
             new("app:toggle", "Show / hide Legion Helper"),
             new("app:show", "Open Legion Helper"),
+            new("guide:toggle", "Guide button (toggle Legion Helper)"),
             new("charge:toggle", "Charge limit on / off"),
             new("touchkb:toggle", "Touch keyboard show / hide"),
             // keyboard presets (VK codes)
