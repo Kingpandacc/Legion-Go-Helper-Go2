@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.13 (service mode: permanent tray resident)
+- No quit path anymore: the Quit button is now **Hide** (sends every window to the tray) and the tray menu has no Quit item. Closing windows already hid to tray; now the process lives until logoff/reboot like a service. (It worked around a real annoyance: accidental quits left the helper dead until next logon.)
+- Optional watchdog (`tools/Install-LegionHelperWatchdog.ps1`, elevated once): task `LegionHelperWatchdog` checks every 5 minutes (~0.4 s PowerShell spawn per check, near-zero average CPU) and relaunches the helper via its logon task if it ever exits/crashes. Maintenance stop: end the `LegionHelper` task in Task Manager, or untick Run on startup and delete both tasks.
+
 ## 0.8.12 (Guide belongs to Game Bar)
 - Corrected Guide handling: the physical Xbox Guide button is Game Bar's again — the helper no longer toggles on it (presses are only logged when observed).
 - The **Guide button** shortcut action (assignable to Legion L/R) now presses Guide on a ViGEm virtual pad — the way GoTweaks opens Game Bar in Xbox mode, where Win+G is ignored — with Win+G as a desktop fallback when the ViGEmBus driver isn't installed. The 0.8.11 `guide:toggle` config id is still accepted and now means this. Opening the helper itself remains Legion L toggle / Desktop-front-button in fullscreen (TopMost overlay).

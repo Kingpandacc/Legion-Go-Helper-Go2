@@ -205,9 +205,12 @@ public class MainForm : Form
         extra.SetBounds(w - pad - 2 * bw - gap, y - S(4), bw, S(38));
         extra.Click += (_, _) => OpenExtra();
         Controls.Add(extra);
-        var quit = new RButton { Text = "Quit" };
+        var quit = new RButton { Text = "Hide" };
         quit.SetBounds(w - pad - bw, y - S(4), bw, S(38));
-        quit.Click += (_, _) => Quit();
+        // Service mode: there is no quit path in the UI. Closing/hiding only sends windows to
+        // the tray; the process lives until logoff/reboot (or the LegionHelper task is ended
+        // from Task Manager for maintenance). A watchdog task relaunches it if it ever dies.
+        quit.Click += (_, _) => HideAllToTray();
         Controls.Add(quit);
         y += S(38);
         StyleCheck(_chkHidden, "Start hidden in tray", pad + S(30), y, inner / 2);
@@ -471,7 +474,7 @@ public class MainForm : Form
         menu.Items.Add("RGB", null, (_, _) => OpenRgb());
         menu.Items.Add("Shortcuts", null, (_, _) => OpenShortcuts());
         menu.Items.Add("Extra", null, (_, _) => OpenExtra());
-        menu.Items.Add("Quit", null, (_, _) => Quit());
+        // No Quit item: service mode (see Hide button). Stop it via Task Manager / logoff if ever needed.
         menu.Opening += (_, _) =>
         {
             for (int i = 0; i < Modes.Length; i++)
@@ -754,12 +757,6 @@ public class MainForm : Form
         WindowState = FormWindowState.Normal;
         Activate();
         ForceActivate(this);
-    }
-
-    void Quit()
-    {
-        _tray.Visible = false;
-        Application.Exit();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
